@@ -4926,30 +4926,122 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // 5) 高性能 InstancedMesh 渲染 5,000 丛自然簇状立体小草（填满全园大草坪空地）
+  // 5) 高性能 InstancedMesh 渲染自然簇状草丛（填满全园大草坪空地）
   (function createGrassTufts() {
-    const maxTufts = 2200;
-    const tuftGeo = new THREE.ConeGeometry(0.34, 1.15, 4);
-    tuftGeo.translate(0, 0.56, 0);
-    const tuftMat = new THREE.MeshStandardMaterial({ color: 0x536541, roughness: 0.92 });
+    /* ── 草丛几何：6 片放射状弯曲叶片 ────────────────────────────────
+       原实现是 ConeGeometry(0.34, 1.15, 4) —— 一个四棱锥加纯色材质，
+       渲染出来就是一根根光滑的灰绿色"甜筒"，贴在草坪上非常突兀。
+       换成由窄长叶片构成的真实草丛：
+         · 每丛 6 片叶，绕 Y 轴均匀放射，避免任何角度看到"纸片侧面"
+         · 每片叶分 3 段，横向偏移按 t² 递增 —— 自然的外弯弧线，
+           而不是直挺挺的锥面
+         · 叶宽从根部到梢部收窄 85%，梢部尖锐
+         · 顶点色做根深梢浅的渐变，模拟叶片受光差异
+       单丛 36 个三角形（6×3×2），3000 丛约 108k tris，
+       相对全场 400 万三角形可以忽略，但视觉上从"圆锥"变成"草"。 */
+    function makeTuftGeometry() {
+      const BLADES = 6, SEG = 2;
+      const pos = [], col = [], idx = [];
+      for (let b = 0; b < BLADES; b++) {
+        const ang = (b / BLADES) * Math.PI * 2 + 0.37;
+        const lean = 0.36 + (b % 3) * 0.14;      // 外倾程度
+        /* 叶高 0.26~0.38m：修剪草坪/低矮观赏草的尺度。
+           曾一度放到 0.62~0.98 想让它"看得见"，结果近景直接长成
+           齐腰高的芦苇丛，把花坛整个挡掉 —— 地被要低、要碎，
+           靠数量和密度堆出质感，而不是靠单株高度。 */
+        const H = 0.26 + (b % 2) * 0.09 + (b % 3) * 0.03;
+        const W = 0.024;                          // 根部叶宽
+        const base = pos.length / 3;
+        for (let s = 0; s <= SEG; s++) {
+          const t = s / SEG;
+          const y = H * t;
+          const off = lean * t * t * H;           // t² → 向外弯曲
+          const cx = Math.cos(ang) * off;
+          const cz = Math.sin(ang) * off;
+          const w = W * (1 - t * 0.82);
+          const tx = -Math.sin(ang) * w;          // 叶片横向（切线）
+          const tz = Math.cos(ang) * w;
+          pos.push(cx - tx, y, cz - tz);
+          pos.push(cx + tx, y, cz + tz);
+          // 根深梢浅：0x2a3f1e → 0x7d9a58
+          const k = t;
+          const r = 0.165 + k * 0.325;
+          const g = 0.247 + k * 0.357;
+          const bl = 0.118 + k * 0.227;
+          col.push(r, g, bl, r, g, bl);
+        }
+        for (let s = 0; s < SEG; s++) {
+          const i0 = base + s * 2;
+          idx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    }
+
+    /* ── 分布策略 ────────────────────────────────────────────────────────
+       草坪总面积 760m × 1520m ≈ 115 万 m²。离散草丛想"铺满"这种尺度在
+       几何上不成立（每 m² 几丛就要几百万三角形），大面积绿由地面贴图承担，
+       草丛只负责近处质感。
+
+       另一个坑：VEG_EARLY.beds 里的 300 条记录**绝大多数是 r=0 的花海单丛**，
+       真正的圆形花坛只有 7 座（r≈7~8）。不按 r>0.4 过滤，
+       草会撒到花丛身上、并因碰撞体判定被全量拒绝（只成功 37 丛）。
+
+       两段式撒点：
+         A) 7 座圆坛外缘各撒一批 —— 在花坛边驻足时脚下有草；
+         B) 其余全园均匀撒（跳过水面/道路/建筑），走到哪都有地被。 */
+    const maxTufts = 12000;
+    const tuftGeo = makeTuftGeometry();
+    const tuftMat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.93, metalness: 0.0, side: THREE.DoubleSide
+    });
     const inst = new THREE.InstancedMesh(tuftGeo, tuftMat, maxTufts);
+    inst.receiveShadow = true;
+    inst.castShadow = false;
     const dummy = new THREE.Object3D();
     let placed = 0;
-    for (let attempt = 0; attempt < 5500 && placed < maxTufts; attempt++) {
-      const clusterX = Math.sin(attempt * 12.9898) * 380;
-      const clusterZ = Math.cos(attempt * 78.233) * 760;
-      for (let sub = 0; sub < 4 && placed < maxTufts; sub++) {
-        const gx = clusterX + Math.sin(attempt + sub * 2.1) * 10;
-        const gz = clusterZ + Math.cos(attempt + sub * 1.7) * 10;
-        if (!isClearGardenSpot(gx, gz, 1.2)) continue;
-        dummy.position.set(gx, 0.05, gz);
-        dummy.rotation.y = (attempt + sub) * 1.1;
-        const sc = 0.75 + ((attempt + sub) % 5) * 0.28;
-        dummy.scale.set(sc, sc * (0.85 + (sub % 3) * 0.3), sc);
+
+    const bedList = (typeof VEG_EARLY !== 'undefined' && VEG_EARLY && VEG_EARLY.beds) ? VEG_EARLY.beds : [];
+    const bigBeds = bedList.filter((b) => b && b.r > 0.4);
+
+    // A) 圆坛外缘：每坛 300 丛，环带从台阶外（r+2.9）铺到 r+12.9
+    const PER_BED = 150;
+    for (let bi = 0; bi < bigBeds.length && placed < maxTufts; bi++) {
+      const bed = bigBeds[bi];
+      for (let k = 0; k < PER_BED && placed < maxTufts; k++) {
+        const a = k * 2.399963 + bi * 1.13;                 // 黄金角
+        // 起点必须越过台阶外缘（radius + 2.55），否则草落在石阶上
+        const rad = bed.r + 2.9 + Math.sqrt(k / PER_BED) * 10.0;
+        const gx = bed.x + Math.cos(a) * rad;
+        const gz = bed.z + Math.sin(a) * rad;
+        if (isRawWaterPoint(gx, gz) || isOnRoad(gx, gz, 1.0)) continue;
+        dummy.position.set(gx, 0.02, gz);
+        dummy.rotation.y = a * 2.3;
+        const sc = 0.92 + ((k * 7 + bi) % 5) * 0.16;
+        dummy.scale.set(sc, sc * (0.92 + ((k + bi) % 3) * 0.22), sc);
         dummy.updateMatrix();
         inst.setMatrixAt(placed, dummy.matrix);
         placed++;
       }
+    }
+
+    // B) 全园均匀撒
+    for (let attempt = 0; attempt < 40000 && placed < maxTufts; attempt++) {
+      const gx = Math.sin(attempt * 12.9898 + 3.7) * 370;
+      const gz = Math.cos(attempt * 78.233 + 1.9) * 740 + 40;
+      if (!isClearGardenSpot(gx, gz, 1.0)) continue;
+      dummy.position.set(gx, 0.02, gz);
+      dummy.rotation.y = attempt * 1.7;
+      const sc = 0.92 + (attempt % 5) * 0.16;
+      dummy.scale.set(sc, sc * (0.90 + (attempt % 3) * 0.22), sc);
+      dummy.updateMatrix();
+      inst.setMatrixAt(placed, dummy.matrix);
+      placed++;
     }
     inst.count = placed;
     inst.instanceMatrix.needsUpdate = true;
@@ -5146,27 +5238,26 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   })();
 
-  // 高效 InstancedMesh 密林：只保留植被，不再生成任何无名办公院落
+  /* 园内密林：统一交给主植被系统烘焙
+     ────────────────────────────────────────────────────────────────────
+     原实现用 InstancedMesh + IcosahedronGeometry 做"树干圆柱 + 两个压扁椭球冠"，
+     1,100 棵这样的树散布在园内。它和主植被系统（bakeVegetation 的叶片卡片树）
+     是两套完全独立的建模与材质：
+       · 椭球冠是实体球面，UV 展开把 foliage 贴图摊成一片模糊色块；
+       · 主植被树是 alphaTest 镂空的交叉叶片卡片，有清晰的叶缘。
+     两者放在同一个画面里，就是用户看到的"有些树和其他树材质不一样"——
+     深绿色的光滑棉球 vs 浅绿色的蓬松叶片树。
+
+     这里不再自建网格，只做位置登记（eng.registerTree），
+     由文件末尾的 eng.bakeVegetation() 统一生成同规格的叶片树，
+     与全园其余 6,000 棵走同一条烘焙管线、用同一套材质。 */
   (function buildInteriorForest() {
-    const dum = new THREE.Object3D();
-
-    // 园内 1,100 株高密度皇家林荫（逐株通过水域、道路、建筑与景观预留地校验）
     const tMax = 1100;
-    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, 6.2, 6); trunkGeo.translate(0, 3.1, 0);
-    const crownGeo = new THREE.IcosahedronGeometry(3.4, 1); crownGeo.scale(1.18, 0.72, 1.18); crownGeo.translate(0, 7.6, 0);
-    const crownGeo2 = new THREE.IcosahedronGeometry(2.5, 1); crownGeo2.scale(1.12, 0.76, 1.12); crownGeo2.translate(1.4, 6.6, 1.0);
-
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, MATS.woodDark, tMax);
-    const crownInst = new THREE.InstancedMesh(crownGeo, TREE_MATS.willowA, tMax);
-    const crown2Inst = new THREE.InstancedMesh(crownGeo2, TREE_MATS.pineB, tMax);
-    const tCol = new THREE.Color();
-    const canopyHexes = [0x8ea37e, 0x9eb28c, 0x768b6b, 0xa8b88c, 0xc4ba6c];
     let tCnt = 0;
-
     for (let i = 0; i < 4200 && tCnt < tMax; i++) {
       const tx = Math.sin(i * 43.17 + 0.7) * 378;
       const tz = Math.cos(i * 71.93 + 1.3) * 760;
-      // 排除瀛台岛区域，避免在瀛台生成 y=0 异色 InstancedMesh 树木
+      // 排除瀛台岛区域（岛上植被由 buildYingtaiTrees 单独负责）
       if (pointInPoly(tx, tz, YINGTAI_POLY) ||
           pointInPoly(tx + 4.5, tz, YINGTAI_POLY) ||
           pointInPoly(tx - 4.5, tz, YINGTAI_POLY) ||
@@ -5174,24 +5265,12 @@ window.addEventListener('DOMContentLoaded', () => {
           pointInPoly(tx, tz - 4.5, YINGTAI_POLY)) continue;
       if (isInBambooZone(tx, tz)) continue;
       if (!isClearGardenSpot(tx, tz, 4.8)) continue;
-      const sc = 0.82 + ((i * 7) % 10) * 0.055;
-      dum.position.set(tx, 0, tz);
-      dum.rotation.set(0, (i * 1.9) % (Math.PI * 2), 0);
-      dum.scale.set(sc, sc * (0.9 + (i % 3) * 0.12), sc);
-      dum.updateMatrix();
-      trunkInst.setMatrixAt(tCnt, dum.matrix);
-      crownInst.setMatrixAt(tCnt, dum.matrix);
-      crown2Inst.setMatrixAt(tCnt, dum.matrix);
-      tCol.setHex(canopyHexes[i % canopyHexes.length]);
-      crownInst.setColorAt(tCnt, tCol);
+      if (typeof eng.registerTree === 'function') {
+        // 大部分阔叶，约 1/7 为松树（原实现也是 willowA + pineB 两种冠）
+        eng.registerTree(tx, tz, (i % 7 === 0) ? 'pine' : 'willow', 0);
+      }
       tCnt++;
     }
-    trunkInst.count = tCnt; crownInst.count = tCnt; crown2Inst.count = tCnt;
-    trunkInst.instanceMatrix.needsUpdate = true;
-    crownInst.instanceMatrix.needsUpdate = true;
-    crown2Inst.instanceMatrix.needsUpdate = true;
-    if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-    scene.add(trunkInst); scene.add(crownInst); scene.add(crown2Inst);
   })();
 
   // 太液池中南海画舫游船（沿中海、南海湖心缓缓游弋）
@@ -5568,6 +5647,13 @@ window.addEventListener('DOMContentLoaded', () => {
     _needsWebGLRecovery = false;
     // 防止切后台期间时钟累积超大 dt
     if (typeof clock !== 'undefined' && clock) clock.getDelta();
+    /* CanvasTexture 像素还原（必须先于 needsUpdate）。
+       手机切后台时 canvas 后备存储会被系统回收，回来时 canvas 变全透明；
+       树叶/竹叶/花瓣都是 alphaTest 镂空贴图，alpha 归零会被整片裁掉，
+       表现为"树叶全没了只剩枯枝"。详见 parts/58-ctx.js 同名函数注释。 */
+    if (E && typeof E.restoreCanvasTextures === 'function') {
+      try { E.restoreCanvasTextures(); } catch (e) {}
+    }
     // 释放并重建阴影贴图 RenderTarget（安卓/平板切后台最常被 GPU 回收导致 MeshStandardMaterial 全黑）
     if (typeof sunLight !== 'undefined' && sunLight.shadow && sunLight.shadow.map) {
       sunLight.shadow.map.dispose();
@@ -8540,6 +8626,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const _reflLook = new THREE.Vector3();
   const _reflUp = new THREE.Vector3();
   const _view = new THREE.Vector3();
+  const _viewTmp = new THREE.Vector3();   // 反射刷新判定专用，勿与 _view 混用
   const _target = new THREE.Vector3();
   const _q = new THREE.Quaternion();
   const _planeNormal = new THREE.Vector3(0, 1, 0);
@@ -8549,7 +8636,30 @@ window.addEventListener('DOMContentLoaded', () => {
     const q = CZH.state.config;
     if (!q.water.reflection || !E.reflectRT) return;
     const interval = Math.max(1, q.water.reflectionInterval || 3);
-    if (E.reflectFrame - E.reflectLast < interval) return;
+
+    /* ── 什么时候必须重算反射 ──────────────────────────────────────────
+       抽搐的根因：水面顶点着色器用 `uTexMatrix * 当前帧世界坐标` 求 UV，
+       而 uTexMatrix 是**上一次更新时**的镜像相机矩阵。
+       一旦跳帧（Ultra 的 reflectionInterval=2），相机往前走了一步、
+       矩阵却还是旧的 —— 这一帧倒影整体错位；下一帧矩阵补上、倒影又对齐。
+       于是"错一帧、对一帧"，步行时就是明显的抽搐/抖动。
+
+       判定：只要主相机的**位置或朝向**变了，就必须每帧重算；
+       完全静止时才按 interval 跳帧省性能（静止时反射内容确实不变，
+       跳过是等价优化，而非劣化）。 */
+    const _cp = camera.position;
+    const _fwd = camera.getWorldDirection(_viewTmp);
+    const moved = !E._reflLastPos
+      || _cp.distanceToSquared(E._reflLastPos) > 4e-6          // >2mm
+      || _fwd.dot(E._reflLastDir) < 0.999995;                  // >0.18°
+    if (!moved && E.reflectFrame - E.reflectLast < interval) return;
+    if (E._reflLastPos) {
+      E._reflLastPos.copy(_cp);
+      E._reflLastDir.copy(_fwd);
+    } else {
+      E._reflLastPos = _cp.clone();
+      E._reflLastDir = _fwd.clone();
+    }
     E.reflectLast = E.reflectFrame;
 
     const r = renderer;
@@ -10922,7 +11032,12 @@ window.addEventListener('DOMContentLoaded', () => {
         { h: 0.96, n: 3, reach: 1.6, rise: 1.7, r0: 0.18, r1: 0.06, sub: 2, phase: seed * 1.7 + 1.9, leafScale: 1.30 }
       ]
     });
-    // 柳条：从各主枝高度向下垂的细长条（用细锥台 + 叶簇表现）
+    /* 柳条：从各主枝高度向下垂的细长条。
+       ⚠️ 原来这里**只建了枝干、没有挂叶簇**，所以每棵柳树都有 7 根
+       光秃秃的细棍从树冠里斜插出来 —— 侧视就是一圈褐色"尖刺"，
+       看起来像枯枝，也是"这棵树和别的树不一样"的主要来源之一。
+       现在沿每根柳条等距挂 3 个下垂叶簇（pitch 大 → 卡片近水平，
+       形成叶帘），把光棍盖住，同时保留柳条下垂的轮廓。 */
     for (let k = 0; k < 7; k++) {
       const ang = (k / 7) * Math.PI * 2 + seed * 2.4;
       const r = 2.0 + (k % 3) * 0.55;
@@ -10932,6 +11047,27 @@ window.addEventListener('DOMContentLoaded', () => {
       const ey = topY - 2.6 - (k % 3) * 0.5;
       const seg = taperSegment(sx, topY, sz, ex, ey, ez, 0.075, 0.02, 3);
       t.trunk.push({ geo: seg.geo, matrix: seg.matrix, color: new THREE.Color(0xd4cabb) });
+
+      // 沿柳条 3 处挂叶簇：t=0.35 / 0.62 / 0.88，越靠近梢部越小
+      const twig = [
+        { t: 0.35, sc: 0.92 },
+        { t: 0.62, sc: 0.80 },
+        { t: 0.88, sc: 0.66 }
+      ];
+      for (const w of twig) {
+        const lx = sx + (ex - sx) * w.t;
+        const ly = topY + (ey - topY) * w.t;
+        const lz = sz + (ez - sz) * w.t;
+        const lum = 0.84 + ((k * 7 + w.t * 13) % 10) * 0.03;
+        t.leaf.push({
+          geo: leafCardGeometry(),
+          matrix: new THREE.Matrix4()
+            .makeRotationFromEuler(new THREE.Euler(0.95 + w.t * 0.35, ang + 1.57, (k % 5 - 2) * 0.16))
+            .scale(new THREE.Vector3(w.sc, w.sc * 0.86, w.sc))
+            .premultiply(new THREE.Matrix4().makeTranslation(lx, ly, lz)),
+          color: new THREE.Color(lum * 0.99, lum * 1.10, lum * 0.76)
+        });
+      }
     }
     const r = { trunk: t.trunk, crown: t.leaf };
     _tmplCache.set(key, r);
@@ -10946,14 +11082,19 @@ window.addEventListener('DOMContentLoaded', () => {
        形成一层层的「云片」，而不是圆球。 */
     const t = buildSkeleton({
       seed,
-      // 松树：墨绿偏青，明显比其它树深一档
-      tint: { r: 0.68, g: 0.86, b: 0.66 },
+      /* 松树 tint 原来取 (0.68, 0.86, 0.66) —— 墨绿确实符合松树，
+         但它与贴图相乘后亮度只剩约 0.73，叶片间的 alphaTest 镂空
+         缝隙在背光面完全糊死，整棵树渲染成一个没有细节的深绿棉球，
+         和旁边浅色柳树的镂空质感放在一起，看着就像"两种不同的材质"。
+         提到 (0.86, 1.02, 0.80)：仍是四种树里最深的一档（柳 1.10、
+         银杏 1.12 的绿分量），但叶片镂空与明暗层次能读出来。 */
+      tint: { r: 0.86, g: 1.02, b: 0.80 },
       trunkH: 7.4, trunkR: 0.32, trunkRadial: 7,
       branchTiers: [
-        { h: 0.55, n: 5, reach: 3.0, rise: 0.35, r0: 0.30, r1: 0.09, sub: 3, phase: seed * 1.9, leafScale: 1.62, midLeaf: true },
-        { h: 0.74, n: 4, reach: 2.5, rise: 0.42, r0: 0.24, r1: 0.08, sub: 3, phase: seed * 2.7 + 1.1, leafScale: 1.48, midLeaf: true },
-        { h: 0.90, n: 3, reach: 1.8, rise: 0.5, r0: 0.17, r1: 0.06, sub: 2, phase: seed * 3.9 + 2.2, leafScale: 1.32 },
-        { h: 1.00, n: 2, reach: 1.0, rise: 0.7, r0: 0.12, r1: 0.05, sub: 2, phase: seed * 1.3 + 0.4, leafScale: 1.16 }
+        { h: 0.55, n: 5, reach: 3.0, rise: 0.35, r0: 0.30, r1: 0.09, sub: 3, phase: seed * 1.9, leafScale: 1.48, midLeaf: true },
+        { h: 0.74, n: 4, reach: 2.5, rise: 0.42, r0: 0.24, r1: 0.08, sub: 3, phase: seed * 2.7 + 1.1, leafScale: 1.38, midLeaf: true },
+        { h: 0.90, n: 3, reach: 1.8, rise: 0.5, r0: 0.17, r1: 0.06, sub: 2, phase: seed * 3.9 + 2.2, leafScale: 1.26 },
+        { h: 1.00, n: 2, reach: 1.0, rise: 0.7, r0: 0.12, r1: 0.05, sub: 2, phase: seed * 1.3 + 0.4, leafScale: 1.14 }
       ]
     });
     const r = { trunk: t.trunk, crown: t.leaf };
@@ -11938,7 +12079,127 @@ window.addEventListener('DOMContentLoaded', () => {
       E.ctxBroke = false;
     });
 
+    /* ===================================================================
+       CanvasTexture 像素备份 / 还原
+
+       ★ 手机端"划后台再回来树叶全没了"的根因 ★
+       树叶、竹叶、花瓣、草叶用的是 canvas 画的 alphaTest 镂空贴图
+       （透明底 + 白色叶形）。iOS Safari / 部分安卓 WebView 在页面进入
+       后台时会回收 canvas 的后备存储，回来时 canvas 变成全透明。
+       于是贴图采样 alpha = 0 —— 而 alphaTest 0.38 会把 alpha 低于阈值的
+       像素整片 discard，结果是：树干（bark 来自 base64 JPEG，不受影响）、
+       枝条、地面都在，唯独所有叶片凭空消失，只剩一片枯枝。
+
+       注意：three 在上下文恢复时会重建纹理管理器并重新 upload，
+       但它 upload 的是 canvas 的**当前内容**。内容已经空了，
+       再 upload 一次仍然是空 —— 所以单纯设 needsUpdate 救不回来。
+       必须趁 canvas 还有效时把像素备份下来，恢复时先写回再上传。
+
+       只备份 canvas 类纹理（数量个位数到十几张，PNG 压缩后每张几十 KB）。
+       base64 JPEG 解码出的 ImageBitmap 不受此问题影响，无需备份。 */
+    let _texBak = [];
+    let _bakDone = false;
+
+    function collectCanvasTextures() {
+      const seen = new Set();
+      const list = [];
+      const add = (t) => {
+        if (!t || !t.isTexture || !t.image || seen.has(t.uuid)) return;
+        const cv = t.image;
+        if (typeof cv.getContext !== 'function' || !cv.width || !cv.height) return;
+        seen.add(t.uuid);
+        list.push(t);
+      };
+      scene.traverse((o) => {
+        if (o.material) {
+          const arr = Array.isArray(o.material) ? o.material : [o.material];
+          for (let i = 0; i < arr.length; i++) {
+            const m = arr[i];
+            if (!m) continue;
+            add(m.map); add(m.alphaMap); add(m.bumpMap);
+            add(m.normalMap); add(m.emissiveMap);
+            add(m.roughnessMap); add(m.metalnessMap);
+          }
+        }
+        // 叶片/竹叶的阴影裁剪依赖 customDepthMaterial 上的同一张图
+        if (o.customDepthMaterial) {
+          add(o.customDepthMaterial.map);
+          add(o.customDepthMaterial.alphaMap);
+        }
+      });
+      return list;
+    }
+
+    function backupCanvasTextures() {
+      if (_bakDone) return;
+      _bakDone = true;
+      const list = collectCanvasTextures();
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        try {
+          // PNG：镂空图大面积纯透明，压缩后很小。
+          // 一并记下尺寸 —— 少数浏览器回收后会把 canvas 的 width/height 置 0，
+          // 那种情况下 drawImage 是无效操作，必须先恢复尺寸再画。
+          _texBak.push({
+            tex: t,
+            data: t.image.toDataURL('image/png'),
+            w: t.image.width,
+            h: t.image.height
+          });
+        } catch (e) { /* 被跨域污染等，跳过 */ }
+      }
+      if (window.__CZH_LOG) window.__CZH_LOG('ctx: backed up ' + _texBak.length + ' canvas textures');
+    }
+
+    function restoreCanvasTextures() {
+      // 首次恢复前若还没备份（极端情况），立刻补一次
+      if (!_bakDone) backupCanvasTextures();
+      if (!_texBak.length) return;
+      for (let i = 0; i < _texBak.length; i++) {
+        const item = _texBak[i];
+        const t = item.tex;
+        const cv = t.image;
+        if (!cv || typeof cv.getContext !== 'function') { t.needsUpdate = true; continue; }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            // 尺寸被置 0 的浏览器：先恢复尺寸，否则下面全是无效操作
+            if (!cv.width || !cv.height) {
+              cv.width = item.w || img.width;
+              cv.height = item.h || img.height;
+            }
+            const g = cv.getContext('2d');
+            g.clearRect(0, 0, cv.width, cv.height);
+            g.drawImage(img, 0, 0);
+          } catch (e) {}
+          // 写回之后再让 three 重新上传
+          t.needsUpdate = true;
+        };
+        img.onerror = () => { t.needsUpdate = true; };
+        img.src = item.data;
+      }
+    }
+
+    // 供场景闭包内的另一套恢复逻辑（recoverWebGLAfterBackground）复用
+    E.restoreCanvasTextures = restoreCanvasTextures;
+    E.backupCanvasTextures = backupCanvasTextures;
+
+    /* 备份必须在场景把贴图都建好之后。
+       不能用固定 setTimeout —— 场景构建（贴图解码 + 植被烘焙）要十几秒，
+       1.5s 时很可能还没建完，会漏掉一大批纹理，等于白备份。
+       改为轮询 __CZH_READY，ready 之后再等 300ms 避开首屏渲染高峰。 */
+    (function scheduleBackup(tries) {
+      if (window.__CZH_READY) { setTimeout(backupCanvasTextures, 300); return; }
+      if (tries > 120) { setTimeout(backupCanvasTextures, 300); return; }  // 60s 兜底
+      setTimeout(() => scheduleBackup(tries + 1), 500);
+    })(0);
+
     function rebuildGPUResources() {
+      /* 0) 先把 canvas 贴图的像素写回（详见 backupCanvasTextures 注释）。
+            必须在材质 needsUpdate 之前完成，否则 three 会把已经空掉的
+            canvas 重新上传一遍，等于把"空"再确认一次。 */
+      restoreCanvasTextures();
+
       /* 1) 丢弃所有自定义 RenderTarget（其 GPU 句柄已随上下文失效） */
       ['sceneRT', 'brightRT', 'blurRT', 'reflectRT'].forEach((k) => {
         const rt = E[k];
