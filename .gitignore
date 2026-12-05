@@ -27,4 +27,5 @@ diag3.html
 # 说明：
 # - 构建产物「中南海数字孪生项目园林漫游.html」保留入库，
 #   方便直接下载体验，无需自行构建。
-# - docs/images/ 为 README 配图，保留入库。
+# - 根目录下的 *.jpg（7 张 README 配图）保留入库，
+#   与 README.md 同级，README 中按 ./xxx.jpg 相对路径引用。

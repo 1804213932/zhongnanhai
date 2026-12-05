@@ -12,7 +12,7 @@
 
 </div>
 
-![园林鸟瞰全景](docs/images/overview.jpg)
+![园林鸟瞰全景](./overview.jpg)
 
 ---
 
@@ -66,14 +66,14 @@
 
 **瀛台建筑群**<br>
 重檐殿阁、黄瓦绿剪边、汉白玉台基、湖面倒影
-![瀛台](docs/images/landmark-yingtai.jpg)
+<img src="./landmark-yingtai.jpg" alt="瀛台" width="100%">
 
 </td>
 <td width="50%">
 
 **画舫**<br>
 放样船壳、舷墙、卷棚顶、格扇窗、船桨与宫灯
-![画舫](docs/images/model-boat.jpg)
+<img src="./model-boat.jpg" alt="画舫" width="100%">
 
 </td>
 </tr>
@@ -82,14 +82,14 @@
 
 **红旗国礼轿车**<br>
 超椭圆放样车身、直瀑格栅、四圆灯、红旗立标
-![轿车](docs/images/model-sedan.jpg)
+<img src="./model-sedan.jpg" alt="轿车" width="100%">
 
 </td>
 <td width="50%">
 
 **黄昏**<br>
 时间连续插值，天光/雾/水色/曝光联动
-![黄昏](docs/images/time-dusk.jpg)
+<img src="./time-dusk.jpg" alt="黄昏" width="100%">
 
 </td>
 </tr>
@@ -98,14 +98,14 @@
 
 **花坛微距**<br>
 掌状复叶、四层花冠、按面积密度铺植
-![花坛](docs/images/detail-flowerbed.jpg)
+<img src="./detail-flowerbed.jpg" alt="花坛" width="100%">
 
 </td>
 <td width="50%">
 
 **相机运动模糊**<br>
 基于深度重投影，近景清晰、两侧树冠拖出彗尾
-![运动模糊](docs/images/effect-motionblur.jpg)
+<img src="./effect-motionblur.jpg" alt="运动模糊" width="100%">
 
 </td>
 </tr>
@@ -345,7 +345,7 @@ czh-garden/
 │   └── 60-render.js                  #   渲染帧调度
 ├── build.mjs                         # 构建脚本（锚点注入 + 校验，606 行）
 ├── 中南海数字孪生项目园林漫游.html      # ★ 构建产物（1.4 MB，可直接打开）
-├── docs/images/                      # README 配图
+├── *.jpg                             # README 配图（7 张，与 README 同级便于引用）
 ├── shots/                            # 自动化验收截图（测试产物，可删除）
 └── *.mjs                             # 自动化测试与诊断脚本（约 100 个）
 ```
