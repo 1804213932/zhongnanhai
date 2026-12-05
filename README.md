@@ -147,6 +147,8 @@
 
 ### 直接体验
 
+无需下载，在线试玩：https://1804213932.github.io/zhongnanhai/
+
 ```bash
 git clone <this-repo>
 cd czh-garden
