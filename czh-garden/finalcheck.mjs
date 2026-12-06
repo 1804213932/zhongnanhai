@@ -1,0 +1,26 @@
+import { chromium } from 'playwright';
+import path from 'node:path';
+const url = 'file:///' + path.resolve('C:/Users/zhang/Downloads/中南海数字孪生项目园林漫游.html').replace(/\\/g, '/');
+const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=d3d11','--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
+const errs = [];
+p.on('pageerror', e => errs.push('PAGEERROR: ' + e.message.slice(0, 150)));
+p.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE: ' + m.text().slice(0, 150)); });
+const t0 = Date.now();
+await p.goto(url, { waitUntil: 'load', timeout: 240000 });
+await p.waitForFunction(()=>window.__CZH_READY===true, null, {timeout:240000});
+const ready = Date.now() - t0;
+await p.waitForTimeout(4000);
+const s = await p.evaluate(async () => {
+  const times = []; let last = performance.now(); const start = last;
+  await new Promise(r => { const loop = () => { const n = performance.now(); times.push(n-last); last = n; if (n-start < 5000) requestAnimationFrame(loop); else r(); }; requestAnimationFrame(loop); });
+  const n = times.length; const srt=[...times].sort((a,b)=>a-b);
+  const pr = (q)=>srt[Math.min(n-1,Math.floor(n*q))];
+  return { fps: +(n/((performance.now()-start)/1000)).toFixed(2), avg: +(times.reduce((a,b)=>a+b,0)/n).toFixed(2), p99: +pr(0.99).toFixed(2), onePctLow: +(1000/pr(0.99)).toFixed(1), probe: window.__CZH_PROBE(), state: window.__CZH_STATE() };
+});
+console.log('readyMs:', ready);
+console.log('fps:', s.fps, 'avg:', s.avg, '1%low:', s.onePctLow);
+console.log('tier:', s.probe.tier, 'calls:', s.probe.calls, 'tris:', s.probe.tris, 'lodBuilt:', s.probe.lodBuilt, 'veg:', JSON.stringify(s.probe.veg));
+console.log('errors:', errs.length ? errs : 'NONE');
+await p.screenshot({ path: 'C:/Users/zhang/Documents/czh-garden/shots/FINAL.png', timeout: 90000 });
+await b.close();

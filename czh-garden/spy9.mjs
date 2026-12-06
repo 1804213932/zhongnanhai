@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+import path from 'node:path';
+const url = 'file:///' + path.resolve('中南海数字孪生项目园林漫游.html').replace(/\\/g, '/');
+const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=d3d11','--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 800, height: 600 } });
+p.on('console', m => { const t = m.text(); if (t.includes('[CZ]')) console.log(t); });
+await p.goto(url, { waitUntil: 'load', timeout: 240000 });
+await p.waitForFunction(()=>window.__CZH_READY===true, null, {timeout:240000});
+await p.waitForTimeout(1500);
+await b.close();
