@@ -555,15 +555,26 @@ body:not(.cz-touch) #cz-mobile-hud { display: none; }
   bottom: calc(150px + var(--safe-b)); left: 50%; transform: translateX(-50%);
   font-size: 10px; color: #5c5544; background: rgba(249,247,241,0.8);
   padding: 3px 10px; border-radius: 999px; border: 1px solid var(--cz-line);
-  white-space: nowrap; transition: opacity 0.4s; pointer-events: none;
+  white-space: nowrap; transition: opacity 0.6s; pointer-events: none;
 }
-/* 车 / 船模式下右下角有 164px 高的速度+路线卡，提示条默认位置正好横穿
-   卡片的标题行（实测 hint x=91~300，卡片 x=257~378，重叠 43px），
-   「22 m/s」会被盖掉。这里把提示条整体抬到卡片上方：
-   卡片顶边距底 177px，抬到 196px 后留 19px 间隙。 */
-body.cz-touch .cz-veh-mode #cz-hint {
-  bottom: calc(196px + var(--safe-b));
+/* 提示条位置调整（v1.0.6 排版向桌面靠拢后）
+   ------------------------------------------------------------------
+   原位置是底部居中 bottom:150px。桌面端这一带（底部居中）放的是
+   「让风景，带你漫游」自动巡游胶囊，而移动端底部居中被两块新元素夹住了：
+   左下角状态卡（x 14~182）与右下角导览（x 188~380）在 390px 宽下
+   几乎占满整行，150px 处只剩 6px 缝。
+   桌面端顶部居中另有一个 #location-toast 位置提示，移动端把提示条
+   上移到同一处 —— 既是同一种「顶部居中提示」语义，也让底部彻底留给
+   状态卡 / 摇杆 / 动作区 / 导览这四块与桌面同构的元素。
+   提示本身只在开场教学，9 秒后自动淡出（见 40-ui.js）。 */
+body.cz-touch #cz-hint {
+  top: calc(52px + var(--safe-t));
+  bottom: auto;
+  max-width: calc(100vw - 28px);
+  overflow: hidden; text-overflow: ellipsis;
 }
+/* 导览面板展开时它会盖住提示条所在高度，直接让路 */
+body.cz-touch.cz-mini-open #cz-hint { opacity: 0; }
 
 /* ---------------- 车 / 船 速度控件（移动端） ---------------- */
 /* 桌面端的 car-controls / boat-controls 在 body.cz-touch 下被整块隐藏，
@@ -720,9 +731,187 @@ body.cz-touch #control-panel { display: none !important; }
 body.cz-touch #hero-overlay { display: none !important; }
 body.cz-touch #telemetry-container { display: none !important; }
 body.cz-touch #autotour-bar { display: none !important; }
-body.cz-touch #minimap-box { display: none !important; }
-body.cz-touch #btn-expand-minimap { display: none !important; }
 body.cz-touch #location-toast { display: none !important; }
+
+/* ---------------- 移动端园林导览（小地图） ----------------
+   这里原本是两条 display:none —— 手机上彻底没有小地图，
+   而桌面端右下角一直常驻着一张 176×270 的实时全园图。
+   现在两端共用同一张面板、同一套 syncMinimapUI() 互斥逻辑，
+   移动端只补「摆放位置」与「触摸尺寸」。
+
+   位置取「右列」语义：贴右边缘、与左下角状态卡同一条底边
+   （bottom 均为 130px），复刻桌面端
+   「telemetry 与 minimap 同在 bottom-5 一条线上」的关系，
+   同时避开底部 108px 高的摇杆与动作区。 */
+body.cz-touch #minimap-box {
+  left: auto !important;
+  top: auto !important;
+  right: calc(10px + var(--safe-r)) !important;
+  bottom: calc(130px + var(--safe-b)) !important;
+  border-radius: 16px !important;
+  z-index: 42;
+}
+body.cz-touch #minimap-box.hidden { display: none !important; }
+body.cz-touch #minimap-canvas { width: 176px; height: 270px; display: block; }
+/* 桌面这两行是 10px 说明文字，手机屏密度更高，压到 10px 以下就糊了 */
+body.cz-touch #minimap-box > div > span { font-size: 10.5px !important; }
+body.cz-touch #minimap-box > span { font-size: 9.5px !important; }
+/* 收起键是唯一的退出通道，触控目标必须够大（24px 是 iOS 下限附近） */
+body.cz-touch #btn-collapse-minimap {
+  min-width: 44px; min-height: 26px;
+  font-size: 10.5px !important;
+}
+body.cz-touch #btn-expand-minimap {
+  left: auto !important;
+  top: auto !important;
+  right: calc(10px + var(--safe-r)) !important;
+  bottom: calc(130px + var(--safe-b)) !important;
+  min-height: 38px;
+  padding: 0 14px !important;
+  gap: 6px !important;
+  font-size: 12px !important;
+  border-radius: 12px !important;
+  z-index: 42;
+}
+body.cz-touch #btn-expand-minimap.hidden { display: none !important; }
+
+/* 车 / 船模式下右下角是 164px 高的速度·路线卡（贴底 14px，顶边 666px），
+   导览面板与胶囊都得抬到它上面，否则展开键直接被卡片盖住。
+   卡片顶边距底 178px，抬到 190px 后留 12px 间隙。
+   必须限定 .cz-touch：syncVehicleUI() 在桌面端也会挂 body.cz-veh-mode，
+   若不限定，桌面端一切到轿车模式小地图就会被无谓地顶上去一截。 */
+body.cz-touch.cz-veh-mode #minimap-box,
+body.cz-touch.cz-veh-mode #btn-expand-minimap {
+  bottom: calc(190px + var(--safe-b)) !important;
+}
+
+/* ---------------- 左下角状态卡（移动端） ----------------
+   桌面端 #telemetry-container 里那张信息卡是整个界面的「信息锚点」：
+   模式徽章 + 时刻 + 天气 + FPS + 坐标。移动端此前这些信息散落在
+   顶栏一个 FPS 数字里，模式除了看画面没有任何回读。
+   这里按桌面同构补一张，位置也照桌面放在左下角，
+   只是整体抬到摇杆上方（摇杆是触屏独有、桌面没有的控件）。 */
+#cz-status {
+  bottom: calc(130px + var(--safe-b));
+  left: calc(14px + var(--safe-l));
+  width: 172px;
+  padding: 7px 9px 6px;
+  border-radius: 13px;
+  background: rgba(249, 247, 241, 0.9);
+  border: 1px solid var(--cz-line);
+  box-shadow: 0 6px 18px rgba(41, 37, 36, 0.14);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  display: flex; flex-direction: column; gap: 3px;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.3s;
+  /* 只读信息，绝不能吃触摸：它正压在摇杆上方的拖动转视角区，
+     默认的 pointer-events 会让这一带完全不响应视角操作。 */
+  pointer-events: none !important;
+}
+body:not(.cz-touch) #cz-status { display: none !important; }
+
+.cz-st-top { display: flex; align-items: center; gap: 6px; }
+.cz-st-mode {
+  flex: 0 0 auto;
+  font-size: 9.5px; font-weight: 600; line-height: 1;
+  padding: 3px 7px; border-radius: 999px;
+  background: #ebe5d5; color: #6b4c1e;
+}
+.cz-st-mode[data-mode="car"] { background: #dbe6f6; color: #1e40af; }
+.cz-st-mode[data-mode="boat"] { background: #e6dff6; color: #6d28d9; }
+.cz-st-mode[data-mode="walk"] { background: #dfe9dd; color: #2f6f44; }
+.cz-st-zone {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 10px; color: #6b6357; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cz-st-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  font-size: 9.5px; color: #5c5544;
+  padding-top: 3px; border-top: 1px solid rgba(154, 116, 56, 0.18);
+}
+.cz-st-meta > span { white-space: nowrap; }
+.cz-st-fps { color: #2f6f44; font-weight: 500; }
+.cz-st-coord {
+  font-size: 9px; color: #9a9080;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* ---------------- 右侧控制栏（移动端） ----------------
+   桌面端「漫游控制」是常驻右列。手机 390px 宽放不下 320px 的面板，
+   于是保留同一列语义、换成一条 50px 宽的图标栏：
+   与桌面一样贴在右边缘、与顶栏分开，点进去打开同一份面板内容
+   （抽屉里的环境面板本来是桌面侧栏的等价物，已双端同源）。
+
+   起始高度取 54px：顶栏占 6~44px，这栏紧贴其下。
+   之所以这么靠上而不是更居中，是为了给展开后的导览面板留出空间 ——
+   车船模式下导览被速度卡顶到 top=318px，栏若从 96px 起（高 226px，
+   底边 322px）会正好压住面板上沿 4px。从 54px 起底边 280px，
+   与面板之间留 38px。 */
+#cz-rail {
+  top: calc(54px + var(--safe-t));
+  right: calc(8px + var(--safe-r));
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(249, 247, 241, 0.86);
+  border: 1px solid var(--cz-line);
+  box-shadow: 0 6px 18px rgba(41, 37, 36, 0.14);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+body:not(.cz-touch) #cz-rail { display: none !important; }
+.cz-rail-btn {
+  width: 38px; height: 38px; border-radius: 999px; border: 0;
+  background: transparent; color: #4b4237;
+  font-size: 15px; line-height: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s, transform 0.1s;
+}
+.cz-rail-btn > span:last-child { font-size: 8px; color: #8a8172; letter-spacing: 0.02em; }
+.cz-rail-btn:active { background: rgba(154, 116, 56, 0.18); transform: scale(0.94); }
+
+/* 自动巡游 = 右列的第五项。
+   桌面端它是底部居中的大胶囊；手机 390px 宽下底部中段只剩 88px
+   （左摇杆到右动作区之间），装不下 139px 的胶囊，展开的动作区
+   在步行模式下还会一路顶到 x=210。放进右列既不遮任何东西，
+   语义上也和「漫游方式」同族 —— 桌面右栏里它本来就在同一组。 */
+.cz-rail-tour > span:first-child {
+  width: 20px; height: 20px; border-radius: 999px;
+  background: rgba(154, 116, 56, 0.16); color: #6b4c1e;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 8px; padding-left: 1px;
+}
+.cz-rail-tour.on > span:first-child { background: #f9f7f1; color: #2f4534; }
+.cz-rail-tour.on { background: rgba(47, 69, 52, 0.92) !important; color: #f2efe3 !important; }
+.cz-rail-tour.on > span:last-child { color: rgba(246, 243, 233, 0.72) !important; }
+
+/* 竖屏窄机（≤360px）：状态卡收窄，避免与右侧导览胶囊挤在一起 */
+@media (max-width: 360px) {
+  #cz-status { width: 152px; }
+  .cz-rail-btn { width: 34px; height: 34px; font-size: 14px; }
+}
+
+/* 横屏且矮（手机横屏）：宽 844 高 390，纵向空间紧、横向很宽松。
+   底部摇杆只有 96px 高（贴底 8px，顶边距底 104px），状态卡与导览
+   按这个新基线重排。
+   右列在横屏必须改成横向一条：竖排 5 项高 226px，从顶栏下沿 56px 起
+   会一路伸到 282px，正好撞上距底 112px（即 top=240px）的导览胶囊。 */
+@media (max-height: 460px) and (orientation: landscape) {
+  #cz-status { bottom: calc(112px + var(--safe-b)) !important; width: 160px; }
+  body.cz-touch #minimap-box,
+  body.cz-touch #btn-expand-minimap { bottom: calc(112px + var(--safe-b)) !important; }
+  body.cz-touch.cz-veh-mode #minimap-box,
+  body.cz-touch.cz-veh-mode #btn-expand-minimap { bottom: calc(150px + var(--safe-b)) !important; }
+
+  #cz-rail {
+    top: calc(52px + var(--safe-t));
+    right: calc(8px + var(--safe-r));
+    flex-direction: row;
+    border-radius: 18px;
+  }
+  .cz-rail-btn { width: 44px; height: 40px; }
+}
 
 /* 移动端必须隐藏原版 walk-controls 面板。
    根因：setViewMode() 用内联 style.display = 'flex' 强制显示该面板，
@@ -1127,6 +1316,44 @@ body.cz-touch #cz-m-audio.on {
 .cz-music-vol-row {
   display: flex; align-items: center; gap: 6px;
 }
+
+/* ---------------- 播放进度条 ----------------
+   位置在播放按钮与音量之间（用户在窄卡片里最先看的是「放到哪了」，
+   音量是低频操作，排在下面）。三段布局：当前时间 / 滑块 / 总时长。
+   两端共用这套结构，只有滑块本体按 .cz-desk-range / .cz-env-range 分端。 */
+.cz-music-prog-row {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 5px;
+}
+.cz-music-time {
+  /* 等宽数字 + 固定宽度：否则 0:09 → 0:10 时宽度变化会让滑块左右抖 */
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 9.5px; color: #8a8172;
+  flex: 0 0 30px; text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.2px;
+}
+/* 进度滑块比音量滑块更细：它是「读数」多于「控件」，
+   太粗会让人误以为那是根可拖动的主控条。 */
+.cz-music-range { flex: 1 1 auto; }
+.cz-desk-range.cz-music-range { height: 16px; }
+.cz-desk-range.cz-music-range::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 2px;
+}
+.cz-desk-range.cz-music-range::-webkit-slider-thumb {
+  width: 11px; height: 11px; margin-top: -4px;
+}
+.cz-env-range.cz-music-range { height: 24px; }
+.cz-env-range.cz-music-range::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+}
+.cz-env-range.cz-music-range::-webkit-slider-thumb {
+  width: 13px; height: 13px; margin-top: -4.5px;
+}
+/* 未解码 / 时长未知时滑块禁用，视觉上明确「现在拖不了」 */
+.cz-music-range:disabled { opacity: 0.42; cursor: not-allowed; }
+.cz-music-range:disabled::-webkit-slider-thumb { cursor: not-allowed; }
+
 .cz-music-vol-ico { font-size: 10px; line-height: 1; flex: 0 0 auto; }
 .cz-music-vol-val {
   font-size: 9.5px; color: #8a8172; flex: 0 0 30px; text-align: right;
@@ -1376,6 +1603,14 @@ body.cz-touch .cz-music-sub { font-size: 10px; }
             <button id="btn-music-prev" class="cz-music-btn" title="上一首" aria-label="上一首">⏮</button>
             <button id="btn-music-play" class="cz-music-btn primary" title="播放/暂停" aria-label="播放或暂停">▶</button>
             <button id="btn-music-next" class="cz-music-btn" title="下一首" aria-label="下一首">⏭</button>
+          </div>
+          <!-- 播放进度：位于音量之上。0~1000 归一化刻度，
+               不按秒数当 max —— 每切一首都要改 max 会打断正在进行的拖动。 -->
+          <div class="cz-music-prog-row">
+            <span id="music-pos" class="cz-music-time">0:00</span>
+            <input id="music-progress" type="range" min="0" max="1000" step="1" value="0"
+                   class="cz-desk-range cz-music-range w-full" aria-label="播放进度" />
+            <span id="music-dur" class="cz-music-time">0:00</span>
           </div>
           <div class="cz-music-vol-row">
             <span class="cz-music-vol-ico">🔉</span>
@@ -8129,6 +8364,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.__czSyncFlyUI) window.__czSyncFlyUI();
     // 车/船速度控件与标签开关的显隐同样随模式切换
     if (window.__czSyncVehicleUI) window.__czSyncVehicleUI();
+    /* 自动巡游的可见状态也要重投影：切模式会顺手把 autoTour 关掉
+       （五个模式按钮都写了 `autoTour = false`），移动端底部那颗胶囊
+       若不同步就会一直停在「⏸ 正在环览」，而画面早已不在巡游。 */
+    if (window.__czSyncAutotour) window.__czSyncAutotour();
     // 切换模式后地图要立刻换成本模式的路线（不能等下一个节流窗口）
     if (window.__czRequestMiniRedraw) window.__czRequestMiniRedraw();
     // 背景音交叉切换：步行→脚步、轿车→引擎、游船→水声、飞行→风声
@@ -8649,18 +8888,33 @@ window.addEventListener('DOMContentLoaded', () => {
     minimapBox.classList.toggle('flex', open);
     btnExpandMinimap.classList.toggle('hidden', open);
     btnExpandMinimap.classList.toggle('flex', !open);
+    /* 展开时 body 挂一个类：提示条与右列图标此时要让路
+       （面板占到屏幕中部，提示条正好压在它上沿）。 */
+    document.body.classList.toggle('cz-mini-open', !!open);
     if (open) {
       // 展开后立刻重绘一次，避免看到收起前的旧画面
       try { drawMinimap(); } catch (_) {}
+      if (window.__czRequestMiniRedraw) window.__czRequestMiniRedraw();
     }
   }
   window.__czSyncMinimap = syncMinimapUI;
   document.getElementById('btn-collapse-minimap').addEventListener('click', () => syncMinimapUI(false));
   btnExpandMinimap.addEventListener('click', () => syncMinimapUI(true));
 
-  // 桌面端默认展开：实时全园地图是本版主打功能，不该藏起来。
-  // 触屏端由 CSS 强制隐藏（屏幕太小），这里只处理桌面。
-  if (!document.body.classList.contains('cz-touch')) syncMinimapUI(true);
+  /* 首帧状态分端：
+       桌面 —— 展开。实时全园地图是本版主打功能，屏幕也放得下。
+       触屏 —— 收起。竖屏 390px 下整张面板 192px 宽、330px 高，
+               默认展开会盖掉近三分之一的画面。入口是右下角那枚
+               「🗺️ 园林导览」胶囊，以及右列图标里的「导览」。
+     这一段原来写作 `if (!cz-touch) syncMinimapUI(true)`，再加上
+     CSS 里的 display:none —— 手机上小地图彻底不存在。
+
+     ★ 这里必须读 CZH.device，不能读 body 上的 cz-touch 类：
+       本段代码在闭包内顺序执行，而 cz-touch 是由 UI.init() →
+       applyDeviceClasses() 在文件末尾才挂上去的。此时 body 上还没有
+       这个类，读类名会一律判成桌面，手机端首帧就展开一屏地图。 */
+  const _isTouchDevice = !!(window.CZH && CZH.device && CZH.device.touch && CZH.device.coarse);
+  syncMinimapUI(!_isTouchDevice);
 
   const infoCard = document.getElementById('info-card');
   function showInfoCard(lm) {
@@ -8738,6 +8992,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (mHud) mHud.textContent = hhmm;
     const mHudLbl = document.getElementById('cz-time-lbl');
     if (mHudLbl) mHudLbl.textContent = label;
+    /* 移动端左下状态卡也走同一次投射：
+       它原来是 500ms 轮询镜像桌面，分钟边界上会出现「卡里还停在
+       12:20、桌面已是 12:21」的一格滞后。读数本来就在这一个函数里
+       算完，顺手推进去，零成本消掉这个相位差。 */
+    if (window.__czSyncStatusCard) window.__czSyncStatusCard();
   }
   /* ---- 统一状态入口 ---------------------------------------------------- */
 
@@ -8760,6 +9019,14 @@ window.addEventListener('DOMContentLoaded', () => {
     syncEnvUI();
   }
   window.__czSetTimeHour = setTimeHour;
+  /* 园林时刻的高精度读数（浮点小时）。
+     验收测试要校验「时间推进速率是否等于倍率 × 墙钟」，但可见读数
+     （#time-readout / #telemetry-time）只有 HH:MM，最小刻度 1/60 小时。
+     1× 速度跑 3 秒只该推进 0.06 小时 ≈ 3.6 分钟，四舍五入到 3 或 4 分钟，
+     效率算出来不是 83% 就是 111% —— 阈值无论定在哪都会随机挂。
+     这不是产品问题，是读数分辨率不够，因此单独导出一个不参与显示的
+     全精度入口供校验使用（也方便将来做时间相关的调试）。 */
+  window.__czGetTimeHour = function () { return currentHour; };
 
   function setTimeSpeed(v) {
     let n = Number(v);
@@ -8922,6 +9189,8 @@ window.addEventListener('DOMContentLoaded', () => {
     if (telemetryWeather) telemetryWeather.textContent = WEATHER_SHORT_MAP[currentWeatherKey] || '☀️ 晴';
     const mW = document.getElementById('cz-weather-val');
     if (mW) mW.textContent = (autoWeatherEnabled ? '随机 · ' : '') + wLabel;
+    // 移动端左下状态卡即时跟随，不等 500ms 轮询窗口
+    if (window.__czSyncStatusCard) window.__czSyncStatusCard();
 
     // ⑦ 自动天气开关（桌面胶囊 + 移动端开关）
     const btnAW = document.getElementById('btn-auto-weather');
@@ -9022,8 +9291,91 @@ window.addEventListener('DOMContentLoaded', () => {
     if (hintEl) {
       hintEl.textContent = playing ? '音乐播放中 · 场景音已自动让路' : '音乐与场景音独立混音';
     }
+    // 切歌 / 播放态变化时立刻把进度条归位（逐帧推进见 syncMusicProgress）
+    syncMusicProgress();
+    /* 起播时把逐帧推进挂上。
+       必须在每次 syncMusicUI 里判断而不是只在绑定那一刻判断 ——
+       绑定发生在页面初始化（那时还没播，是暂停态），
+       之后无论从哪一端点播放，都靠这里把 ticker 拉起来。 */
+    if (playing && typeof startProgressTicker === 'function') startProgressTicker();
   }
   window.__czSyncMusicUI = syncMusicUI;
+
+  /* ---------------- 播放进度条 ----------------
+     两端各有 {当前时间, 滑块, 总时长} 三件，全部由这一个函数投射。
+
+     为什么要归一化到 0~1000 而不是把 max 设成秒数：
+       每切一首 max 都要变，而浏览器在拖动中改 max 会把 thumb 拽回去，
+       手指还在按着、滑块自己跑位。归一化后 max 恒定，只换换算系数。
+
+     时间格式 m:ss 而不是秒数：3:29 一眼知道还剩多久，209.31 看不出来。 */
+  function fmtTime(sec) {
+    if (!(sec >= 0)) return '0:00';
+    const s = Math.floor(sec);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  /* 正在被拖动的那一端：拖动期间禁止回写 value，否则每帧都被拉回旧位置，
+     手感是「滑块在跟你抢」。用 pointer 系列事件判定，覆盖触摸与鼠标。 */
+  const _seekDragging = new Set();
+
+  function syncMusicProgress() {
+    const MU = window.MUSIC;
+    if (!MU) return;
+    const p = (typeof MU.progress === 'function') ? MU.progress() : { pos: 0, dur: 0, playing: false };
+    const dur = p.dur || 0;
+    const ratio = dur > 0 ? Math.min(1, Math.max(0, p.pos / dur)) : 0;
+
+    const pairs = [
+      { sl: 'music-progress', pos: 'music-pos', dur: 'music-dur' },
+      { sl: 'cz-music-progress', pos: 'cz-music-pos', dur: 'cz-music-dur' }
+    ];
+    pairs.forEach(({ sl: slId, pos: posId, dur: durId }) => {
+      const sl = document.getElementById(slId);
+      if (sl) {
+        const dragging = _seekDragging.has(slId);
+        if (!dragging) {
+          sl.value = String(Math.round(ratio * 1000));
+          sl.style.setProperty('--pct', (ratio * 100).toFixed(2) + '%');
+        }
+        // 时长未知（未解码）时置灰：拖了也没声音，不如明说
+        const unusable = !(dur > 0);
+        if (sl.disabled !== unusable) sl.disabled = unusable;
+        sl.setAttribute('aria-valuetext', fmtTime(dragging ? (Number(sl.value) / 1000) * dur : p.pos) + ' / ' + fmtTime(dur));
+      }
+      const posEl = document.getElementById(posId);
+      if (posEl) {
+        const shown = (sl && _seekDragging.has(slId))
+          ? (Number(sl.value) / 1000) * dur
+          : p.pos;
+        const txt = fmtTime(shown);
+        if (posEl.textContent !== txt) posEl.textContent = txt;
+      }
+      const durEl = document.getElementById(durId);
+      if (durEl) {
+        const txt = fmtTime(dur);
+        if (durEl.textContent !== txt) durEl.textContent = txt;
+      }
+    });
+  }
+  window.__czSyncMusicProgress = syncMusicProgress;
+
+  /* 逐帧推进。只在「有音乐卡可见」且「在播」时跑，暂停即停 ——
+     常驻 rAF 会让整个页面在安静时也不得空闲，手机上尤其费电。
+     250ms 一次：人眼对进度条的敏感度远低于此，但比秒针抖动更顺。 */
+  let _progTimer = null;
+  function startProgressTicker() {
+    if (_progTimer) return;
+    _progTimer = setInterval(() => {
+      const MU = window.MUSIC;
+      if (!MU) return;
+      const anyCard = document.getElementById('music-progress') || document.getElementById('cz-music-progress');
+      if (!anyCard) return;
+      if (!MU.isPlaying()) return;   // 暂停时不推进，避免空转
+      syncMusicProgress();
+    }, 250);
+  }
+  window.__czStartMusicProgress = startProgressTicker;
 
   /* ---- 音乐控件绑定（桌面 + 移动端共用一套 id 后缀） -------------------- */
   function bindMusicControls() {
@@ -9045,9 +9397,80 @@ window.addEventListener('DOMContentLoaded', () => {
       volA.addEventListener('input', (e) => { MU.setVolume(parseFloat(e.target.value)); syncMusicUI(); });
     }
 
+    /* ---- 进度滑块：两端各绑一次，行为完全相同 -------------------------
+       拖动期间（pointerdown → pointerup）只更新读数、不真的 seek：
+
+       为什么不在 input 里直接 seek —— 浏览器拖动一次会连续发几十个 input，
+       每次都重建一个 BufferSource 从新位置起播，实测会有明显爆音与卡顿。
+       改成「拖动时只改读数，松手才落音」，一次拖动只 seek 一次。
+
+       pointerdown 之后还要监听 pointerup / pointercancel：
+       系统手势被打断（来电、切后台）时不会触发 pointerup，
+       届时 dragging 标记会永久挂住，之后滑块再也不跟随播放进度。
+
+       ★ 抽成 window.__czWireMusicSeek 而不是在这里内联：
+         移动端那张音乐卡在抽屉里，首次打开抽屉才创建，本函数执行时
+         它的 DOM 还不存在。让 40-ui.js 在 buildEnvPanel 建完卡后回调一次。 */
+    window.__czWireMusicSeek = function (slId, posId, durId) {
+      const sl = document.getElementById(slId);
+      if (!sl || sl.dataset.czWired) return;
+      sl.dataset.czWired = '1';
+      const MU2 = window.MUSIC;
+      if (!MU2) return;
+
+      const commit = () => {
+        const dur = MU2.duration ? MU2.duration() : 0;
+        if (!(dur > 0)) return;
+        const target = (Number(sl.value) / 1000) * dur;
+        if (MU2.seek) MU2.seek(target);
+        syncMusicProgress();
+      };
+
+      const begin = () => {
+        _seekDragging.add(slId);
+        startProgressTicker();
+      };
+      const end = (commitIt) => {
+        if (!_seekDragging.has(slId)) return;
+        _seekDragging.delete(slId);
+        if (commitIt) commit();
+        else syncMusicProgress();   // 取消：把读数拉回真实位置
+      };
+
+      sl.addEventListener('pointerdown', begin);
+      sl.addEventListener('touchstart', begin, { passive: true });
+      window.addEventListener('pointerup', () => end(true));
+      window.addEventListener('pointercancel', () => end(false));
+      // 键盘 / 无障碍路径没有指针事件，input 直接落音（键盘一次一个步长，不会刷）
+      sl.addEventListener('keydown', () => { _seekDragging.add(slId); });
+      sl.addEventListener('keyup', () => { end(true); });
+      sl.addEventListener('change', () => {
+        // 兜底：某些浏览器（老版 Firefox）只发 change
+        if (_seekDragging.has(slId)) return;
+        commit();
+      });
+      // 拖动中实时更新读数（不 seek）
+      sl.addEventListener('input', () => {
+        const dur = MU2.duration ? MU2.duration() : 0;
+        sl.style.setProperty('--pct', (Number(sl.value) / 10).toFixed(2) + '%');
+        const posEl = document.getElementById(posId);
+        if (posEl && dur > 0) posEl.textContent = fmtTime((Number(sl.value) / 1000) * dur);
+      });
+    };
+
+    window.__czWireMusicSeek('music-progress', 'music-pos', 'music-dur');
+    if (MU.isPlaying && MU.isPlaying()) startProgressTicker();
+
+    // 状态变化（自动切歌、顺序播完停止）也要刷新 UI
+
     // 状态变化（自动切歌、顺序播完停止）也要刷新 UI
     MU.on((type, payload) => {
-      if (type === 'track' || type === 'playing' || type === 'mode' || type === 'stop') syncMusicUI();
+      /* 'seek' 必须在内：暂停态定位时不会触发 playing/track 事件，
+         若只在这三种事件上刷新，暂停中拖完滑块时间读数会停在旧位置
+         （音频其实已经重定位，只是没人把新位置写回 DOM）。 */
+      if (type === 'track' || type === 'playing' || type === 'mode' || type === 'stop' || type === 'seek') {
+        syncMusicUI();
+      }
     });
 
     syncMusicUI();
@@ -9178,12 +9601,21 @@ window.addEventListener('DOMContentLoaded', () => {
   const btnAutoTour = document.getElementById('btn-autotour');
   const autoTourIcon = document.getElementById('autotour-icon');
   const autoTourSub = document.getElementById('autotour-sub');
-  btnAutoTour.addEventListener('click', () => {
-    autoTour = !autoTour;
+
+  /* 自动巡游的唯一状态写入口。桌面那颗胶囊和移动端底部那颗
+     （#cz-at-btn，由 UI 层建出来）都走这里 —— 以前切换只发生在
+     桌面按钮自己的 click 回调里，移动端没有任何办法读写 autoTour，
+     于是同一份状态在两颗按钮上显示成两种样子。 */
+  function setAutoTour(on) {
+    autoTour = !!on;
     if (autoTour) setViewMode('aerial');
-    autoTourIcon.textContent = autoTour ? '⏸' : '▶';
-    autoTourSub.textContent = autoTour ? '正在环览太液三海 · 点击暂停' : '开启自动巡游 · 环览太液三海';
-  });
+    if (autoTourIcon) autoTourIcon.textContent = autoTour ? '⏸' : '▶';
+    if (autoTourSub) autoTourSub.textContent = autoTour ? '正在环览太液三海 · 点击暂停' : '开启自动巡游 · 环览太液三海';
+    if (window.__czSyncAutotour) window.__czSyncAutotour();
+  }
+  window.__czSetAutoTour = setAutoTour;
+
+  btnAutoTour.addEventListener('click', () => setAutoTour(!autoTour));
 
   let fpsFrames = 0, fpsLast = performance.now();
   const fpsReadout = document.getElementById('fps-readout');
@@ -11508,6 +11940,48 @@ window.addEventListener('DOMContentLoaded', () => {
       </div>
 
       <div class="cz-hud" id="cz-hint">左侧摇杆移动 · 右侧拖动转视角 · 双指缩放</div>
+
+      <!-- ── 下面三块是为了「移动端排版向桌面靠拢」补的 ──────────────────
+           桌面端的界面是四角分区：顶栏品牌 / 左下信息卡 / 底部居中自动巡游 /
+           右下园林导览 / 右列控制面板。手机端原来只有顶栏和一整套触控按钮，
+           信息回读和导览全靠打开抽屉，等于把桌面「常驻可见」的东西全塞进了
+           二级页面。这三块分别补上桌面对应区域，位置也照桌面放。 -->
+
+      <!-- 左下角信息卡 ≡ 桌面 #telemetry-container
+           数据不单独维护，每 500ms 从桌面同名字段镜像过来（见 build.mjs 注入的
+           fps-hud 段），保证两端读数永远一致，不会出现「手机显示轿车、
+           桌面显示步行」这种双份状态各自漂移。 -->
+      <div class="cz-hud" id="cz-status">
+        <div class="cz-st-top">
+          <span class="cz-st-mode" id="cz-st-mode" data-mode="aerial">鸟瞰</span>
+          <span class="cz-st-zone" id="cz-st-zone">园林总览</span>
+        </div>
+        <div class="cz-st-meta">
+          <span id="cz-st-time">☀️ 12:00</span>
+          <span id="cz-st-weather">☀️ 晴</span>
+          <span class="cz-st-fps" id="cz-st-fps">60 FPS</span>
+        </div>
+        <div class="cz-st-coord" id="cz-st-coord">E 116.38056° · 0m, 0m</div>
+      </div>
+
+      <!-- 右列：漫游方式 ≡ 桌面 #control-panel 的「🧭 漫游方式」+ 自动巡游
+           桌面靠右侧常驻面板切模式；手机此前必须先开抽屉、再点模式卡，
+           两次点击加一个全屏弹层。这里给一列常驻按钮，语义与桌面一致。
+
+           自动巡游也放在这一列，而不是复刻桌面「底部居中胶囊」：
+           390px 宽下底部中段被摇杆（x 14~122）与动作区（步行模式三列
+           展开到 x 210~376）夹得只剩 88px，再放一颗 139px 的胶囊必然
+           压住按钮。而巡游本质就是第五种「漫游方式」，放进漫游方式一列
+           语义反而更顺，桌面右栏里它本来也属于同一组控制。 -->
+      <div class="cz-hud" id="cz-rail">
+        <button class="cz-rail-btn" data-rail-mode="aerial" title="鸟瞰"><span>🦅</span><span>鸟瞰</span></button>
+        <button class="cz-rail-btn" data-rail-mode="walk" title="步行"><span>🚶</span><span>步行</span></button>
+        <button class="cz-rail-btn" data-rail-mode="car" title="轿车"><span>🚘</span><span>轿车</span></button>
+        <button class="cz-rail-btn" data-rail-mode="boat" title="游船"><span>🚤</span><span>游船</span></button>
+        <button class="cz-rail-btn cz-rail-tour" id="cz-at-btn" title="自动巡游">
+          <span id="cz-at-ico">▶</span><span>巡游</span>
+        </button>
+      </div>
     `;
     document.body.appendChild(hud);
 
@@ -11531,6 +12005,151 @@ window.addEventListener('DOMContentLoaded', () => {
     bindVehicleControls();
     bindLabelToggle();
     bindAudioToggle();
+    bindStatusCard();
+    bindModeRail();
+    bindAutotour();
+  }
+
+  /* ---------------- 左下角信息卡 ----------------
+     与桌面 #telemetry-container 同构，但**不复制任何状态**：
+     每个字段都是桌面 DOM 的镜像（zoneTextEl / telemetry-time /
+     telemetry-weather / fps-readout / coords-readout）。
+     镜像而不是各自计算，是因为坐标、FPS、区域文案分散在主渲染循环的
+     四个分支里（鸟瞰 / 步行 / 轿车 / 游船各写一次），各自计算必然漂移。 */
+  function bindStatusCard() {
+    const modeEl = $('cz-st-mode');
+    const zoneEl = $('cz-st-zone');
+    const timeEl = $('cz-st-time');
+    const weatherEl = $('cz-st-weather');
+    const fpsEl = $('cz-st-fps');
+    const coordEl = $('cz-st-coord');
+    if (!modeEl || !zoneEl) return;
+
+    const MODE_LABEL = { aerial: '鸟瞰', walk: '步行', car: '轿车', boat: '游船' };
+
+    function sync() {
+      const mode = (typeof viewMode !== 'undefined') ? viewMode : 'aerial';
+      // 步行模式里还有「飞行」子态，桌面徽章也是这么分的
+      const flying = mode === 'walk' && typeof player !== 'undefined' && !!player.flyMode;
+      const label = flying ? '飞行' : (MODE_LABEL[mode] || '鸟瞰');
+      if (modeEl.textContent !== label) modeEl.textContent = label;
+      modeEl.dataset.mode = mode;
+
+      const zs = document.getElementById('current-zone-text');
+      if (zs) {
+        /* 桌面把这句放在顶栏下方的通栏里，宽度不受限；
+           卡里只有 172px，直接搬过来会被截成「鸟瞰总览 · 1:1 中南海...」。
+           而前缀那半句（鸟瞰总览 / 轿车巡游中 / 中海泛舟中）已经由左边
+           的徽章表达过了，重复且最占地方 —— 只保留 · 之后的实义部分。 */
+        const raw = zs.textContent || '';
+        const i = raw.indexOf('·');
+        const v = (i > 0 ? raw.slice(i + 1) : raw).trim();
+        if (zoneEl.textContent !== v) zoneEl.textContent = v;
+      }
+
+      const ts = document.getElementById('telemetry-time');
+      if (ts) {
+        /* 桌面格式是「☀️ 12:00 · 正午」，卡里只有 172px 宽，
+           去掉中间的时段后缀只留「☀️ 12:00」。 */
+        const v = ts.textContent.replace(/\s*·\s*[^·]*$/, '');
+        if (timeEl && timeEl.textContent !== v) timeEl.textContent = v;
+      }
+      const ws = document.getElementById('telemetry-weather');
+      if (ws && weatherEl && weatherEl.textContent !== ws.textContent) {
+        weatherEl.textContent = ws.textContent;
+      }
+      const fs = document.getElementById('fps-readout');
+      if (fs && fpsEl) {
+        const v = fs.textContent.replace(/^[•\s]+/, '');
+        if (fpsEl.textContent !== v) fpsEl.textContent = v;
+      }
+      const cs = document.getElementById('coords-readout');
+      const gs = document.getElementById('geo-readout');
+      if (coordEl && (cs || gs)) {
+        const geo = gs ? gs.textContent.trim() : '';
+        const c = cs ? cs.textContent.trim() : '';
+        /* 桌面把经纬度和「x m, z m」放在同一行的左右两端；
+           172px 装不下两条，取经纬度的短格式 + 坐标，中间用 · 分隔。 */
+        const short = geo ? geo.split('—')[0].trim() : '';
+        const v = [short, c].filter(Boolean).join(' · ');
+        if (v && coordEl.textContent !== v) coordEl.textContent = v;
+      }
+    }
+    window.__czSyncStatusCard = sync;
+    /* 500ms 一轮：和 FPS / 坐标的上报周期同频，再多也没新数据。
+       不用 rAF 是为了不跟渲染循环抢帧。 */
+    setInterval(sync, 500);
+    sync();
+  }
+
+  /* ---------------- 右列漫游方式 ----------------
+     与桌面面板里的四个模式按钮语义完全相同，只是换成图标竖排。
+     按钮的选中高亮不自己算 —— 桌面那四颗按钮（#btn-mode-aerial 等）
+     已经有 syncEnvUI/setViewMode 维护的 active 类，这里直接读它们的
+     class，避免出现「桌面显示步行、手机高亮鸟瞰」的双份状态。 */
+  function bindModeRail() {
+    const rail = $('cz-rail');
+    if (!rail) return;
+    const DESK_ID = { aerial: 'btn-mode-aerial', walk: 'btn-mode-walk', car: 'btn-mode-car', boat: 'btn-mode-boat' };
+
+    function syncActive() {
+      const mode = (typeof viewMode !== 'undefined') ? viewMode : 'aerial';
+      rail.querySelectorAll('[data-rail-mode]').forEach((b) => {
+        const on = b.dataset.railMode === mode;
+        b.classList.toggle('on', on);
+        b.style.background = on ? 'rgba(47, 69, 52, 0.92)' : 'transparent';
+        b.style.color = on ? '#f2efe3' : '';
+        // 选中项的小字也要跟着亮，深绿底上原来的 #8a8172 读不出来
+        const sub = b.lastElementChild;
+        if (sub && sub !== b.firstElementChild) sub.style.color = on ? 'rgba(246,243,233,0.72)' : '';
+      });
+    }
+    window.__czSyncModeRail = syncActive;
+
+    rail.querySelectorAll('[data-rail-mode]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const m = b.dataset.railMode;
+        /* 切模式统一走桌面那颗按钮的 click：
+           它们已经处理了 autoTour 复位、setViewMode、以及模式卡高亮。
+           自己直接调 setViewMode 会漏掉 autoTour 复位这一环。 */
+        const desk = document.getElementById(DESK_ID[m]);
+        if (desk) desk.click();
+        else if (typeof setViewMode === 'function') setViewMode(m);
+        syncActive();
+      });
+    });
+    syncActive();
+  }
+
+  /* ---------------- 自动巡游（右列第五项） ----------------
+     桌面那颗按钮（#btn-autotour）自带一份 autoTour 状态与图标翻转，
+     移动端这颗不重写逻辑，只调用桌面导出的同一入口，
+     否则「手机开着、桌面显示停止」这类双份状态问题会立刻出现。 */
+  function bindAutotour() {
+    const btn = $('cz-at-btn');
+    if (!btn) return;
+    const ico = $('cz-at-ico');
+
+    function sync() {
+      const on = (typeof autoTour !== 'undefined') && !!autoTour;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (ico) ico.textContent = on ? '⏸' : '▶';
+    }
+    window.__czSyncAutotour = sync;
+
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const deskBtn = document.getElementById('btn-autotour');
+      // 走桌面同一颗按钮的 click，状态与文案一次性对齐
+      if (deskBtn) deskBtn.click();
+      else if (window.__czSetAutoTour) window.__czSetAutoTour(!(typeof autoTour !== 'undefined' && autoTour));
+      sync();
+    });
+    sync();
   }
 
   /* ---------------- 车 / 船 速度控件（移动端） ----------------
@@ -11650,6 +12269,13 @@ window.addEventListener('DOMContentLoaded', () => {
       // HUD 根节点加个类，让 CSS 也能参与控制（便于 min-width 断点微调）
       const hudRoot = document.getElementById('cz-mobile-hud');
       if (hudRoot) hudRoot.classList.toggle('cz-veh-mode', mode === 'car' || mode === 'boat');
+      /* body 上再挂一份：小地图面板与「园林导览」胶囊是 HUD 之外的顶层节点
+         （它们属于桌面那套 .ui-chrome，不在 #cz-mobile-hud 里），
+         只有 body 级的选择器才能把这两个一起抬到速度卡上方。 */
+      document.body.classList.toggle('cz-veh-mode', mode === 'car' || mode === 'boat');
+      // 右列图标与左下信息卡也要跟着模式变高亮 / 换徽章
+      if (window.__czSyncModeRail) window.__czSyncModeRail();
+      if (window.__czSyncStatusCard) window.__czSyncStatusCard();
       /* 底部提示条文案要跟着模式走：车船模式下摇杆和动作按钮都是隐藏的，
          还写「左侧摇杆移动」等于教用户去做不存在的事。
          同时把类挂在 body 上，CSS 用它把提示条抬到速度卡上方。 */
@@ -11658,6 +12284,14 @@ window.addEventListener('DOMContentLoaded', () => {
         hint.textContent = (mode === 'car' || mode === 'boat')
           ? '拖动右侧转视角 · 双指缩放 · 下方切换路线'
           : '左侧摇杆移动 · 右侧拖动转视角 · 双指缩放';
+        /* 提示条被挪到顶部居中（原位置是底部，与桌面「顶部居中提示」
+           语义对齐）。它是开场教学，不是常驻元素 —— 顶部这条带子
+           紧邻状态栏，一直挂着会显得界面很吵，所以给一个一次性淡出：
+           首次显示出内容后 9 秒隐掉；用户再次切模式会重新出现并重新计时。
+           用 opacity 而非 display，避免每次切换都触发一次重排。 */
+        hint.style.opacity = '1';
+        if (hint._t) clearTimeout(hint._t);
+        hint._t = setTimeout(() => { hint.style.opacity = '0'; }, 9000);
       }
     }
     window.__czSyncVehicleUI = syncVehicleUI;
@@ -11830,6 +12464,14 @@ window.addEventListener('DOMContentLoaded', () => {
             <button id="cz-music-play" class="cz-music-btn primary" title="播放" aria-label="播放或暂停">▶</button>
             <button id="cz-music-next" class="cz-music-btn" title="下一首" aria-label="下一首">⏭</button>
           </div>
+          <!-- 播放进度：与桌面同结构、同归一化刻度（0~1000），
+               样式走 .cz-music-range，触摸拇指由 body.cz-touch 统一放大。 -->
+          <div class="cz-music-prog-row">
+            <span id="cz-music-pos" class="cz-music-time">0:00</span>
+            <input id="cz-music-progress" type="range" min="0" max="1000" step="1" value="0"
+                   class="cz-env-range cz-music-range w-full" aria-label="播放进度" />
+            <span id="cz-music-dur" class="cz-music-time">0:00</span>
+          </div>
           <div class="cz-music-vol-row">
             <span class="cz-music-vol-ico">🔉</span>
             <input id="cz-music-volume" type="range" min="0" max="1" step="0.01" value="0.45"
@@ -11922,6 +12564,12 @@ window.addEventListener('DOMContentLoaded', () => {
           MU.setVolume(parseFloat(e.target.value));
           if (window.__czSyncMusicUI) window.__czSyncMusicUI();
         });
+      }
+      /* 进度滑块在这张卡建好之后才存在（抽屉首开才构建），
+         所以不能像桌面那份一样在 bindMusicControls 里一次绑完，
+         必须在这里回调一次共用的绑定函数。 */
+      if (typeof window.__czWireMusicSeek === 'function') {
+        window.__czWireMusicSeek('cz-music-progress', 'cz-music-pos', 'cz-music-dur');
       }
     }
 
@@ -13174,6 +13822,7 @@ window.addEventListener('DOMContentLoaded', () => {
     loadToken: 0,        // 每次起播自增，用来作废上一次未完成的等待
     node: null,          // 当前正在播放的 source
     startAt: 0,          // 本曲起播的 ctx 时间
+    dur: 0,              // 本曲总长（秒）。真实音频 = buffer.duration，合成曲 = 排期长度
     elapsed: 0,          // 已播放秒数（切后台靠这个 + ctx 时间推算）
     shuffleBag: [],      // 洗牌袋，避免连续重复
     synth: null,         // 程序合成占位的调度器句柄
@@ -13393,6 +14042,7 @@ window.addEventListener('DOMContentLoaded', () => {
     M.playing = true;
     M.enabled = true;
     M.startAt = ctx.currentTime;
+    M.dur = 0;
     M.elapsed = 0;
 
     /* 续播起点。
@@ -13429,6 +14079,7 @@ window.addEventListener('DOMContentLoaded', () => {
       src.connect(M.master);
       src.start(0, off);
       M.node = src;
+      M.dur = buf.duration;
       M.startAt = ctx.currentTime - off;   // 让 debug/续播算得出真实位置
       src.onended = () => {
         if (M.node !== src) return;      // 已被切换
@@ -13441,6 +14092,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const startSynth = () => {
       const info = scheduleSynthTrack(track, ctx.currentTime + 0.1, M.master);
       M.synth = info;
+      M.dur = Math.max(1, (info.endAt - ctx.currentTime));
       const ms = Math.max(500, (info.endAt - ctx.currentTime) * 1000);
       M._timer = setTimeout(() => {
         if (!M.playing) return;
@@ -13705,6 +14357,90 @@ window.addEventListener('DOMContentLoaded', () => {
         out[t.id] = M.buffers[t.id] ? +M.buffers[t.id].duration.toFixed(2) : null;
       });
       return out;
+    },
+
+    /* 当前这首的总长（秒）。给进度条用。
+       优先取解码后的 buffer.duration —— 那是精确值；
+       尚未解码时退回 M.dur（起播时按合成排期算出的估计，仅作占位）。
+       两者都没有返回 0，调用方据此把进度条置为不可拖。 */
+    duration() {
+      const t = TRACKS[M.index];
+      if (!t) return 0;
+      const buf = M.buffers[t.id];
+      if (buf) return +buf.duration.toFixed(2);
+      return M.dur > 0 ? +M.dur.toFixed(2) : 0;
+    },
+
+    /* 定位到第 sec 秒。真实音频重建一个 BufferSource 从该处起播；
+       合成曲无法中途定位（音符已按时间轴排好一次性发出），
+       只能退回从头起播 —— 与其假装拖到了中间却没声音，不如重头放。 */
+    /* 播放进度快照，给进度条用：{ pos, dur, playing }。
+       与 position() 的区别在于**暂停时也给得出位置** ——
+       position() 在 M.node 为空时返回 null（验收脚本靠这一条判断
+       「是否真的在播」），进度条却要在暂停后继续显示「停在哪」。
+       暂停位置来自 pause() 记下的 resumeAt。 */
+    progress() {
+      const dur = MUSIC.duration();
+      const t = TRACKS[M.index];
+      let pos = 0;
+      if (M.playing && M.node && M.ctx) {
+        pos = M.ctx.currentTime - M.startAt;
+      } else if (t && M.resumeIndex === t.id && M.resumeAt > 0) {
+        pos = M.resumeAt;
+      }
+      if (dur > 0) pos = Math.min(pos, dur);
+      return { pos: Math.max(0, +pos.toFixed(2)), dur, playing: !!M.playing };
+    },
+
+    seek(sec) {
+      const t = TRACKS[M.index];
+      if (!t || !M.ctx) return false;
+      const dur = MUSIC.duration();
+      if (!(dur > 0)) return false;
+      let s = Math.max(0, Math.min(Number(sec) || 0, Math.max(0, dur - 0.25)));
+
+      const buf = M.buffers[t.id];
+      if (!buf) {
+        // 合成曲：重头放，并把 UI 位置归零（调用方随后会同步刷新）
+        playIndex(M.index, { fromEnd: true });
+        return true;
+      }
+
+      const wasPlaying = M.playing;
+      /* 无论暂停还是播放中，都先记下目标位置 —— 暂停态下只需更新
+         resumeAt，下次 play() 自然从新位置续播。 */
+      M.resumeIndex = t.id;
+      M.resumeAt = s;
+
+      if (!wasPlaying) {
+        // 暂停中拖动：不动音源，只改记忆位置，UI 直接显示新位置
+        emit('seek', { index: M.index, pos: s, duration: dur, paused: true });
+        return true;
+      }
+
+      /* 播放中拖动：停掉当前 source，用同一 buffer 新建一个从 s 起播。
+         不走 playIndex() —— 那会重新淡入 0.9s、重新走预取与计时器，
+         拖动时每次都要听一遍音量渐变，手感会很脏。 */
+      if (M.node) {
+        try { M.node.onended = null; M.node.stop(); } catch (_) {}
+        M.node = null;
+      }
+      const ctx = M.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = M.mode === 'repeat-one';
+      src.connect(M.master);
+      src.start(0, s);
+      M.node = src;
+      M.startAt = ctx.currentTime - s;
+      M.dur = buf.duration;
+      src.onended = () => {
+        if (M.node !== src) return;
+        if (M.mode === 'repeat-one') return;
+        next(true);
+      };
+      emit('seek', { index: M.index, pos: s, duration: dur, paused: false });
+      return true;
     },
 
     on(fn) { if (typeof fn === 'function') listeners.push(fn); },
