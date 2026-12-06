@@ -29,3 +29,9 @@ diag3.html
 #   方便直接下载体验，无需自行构建。
 # - 根目录下的 *.jpg（7 张 README 配图）保留入库，
 #   与 README.md 同级，README 中按 ./xxx.jpg 相对路径引用。
+# - parts/72-music-assets.js（10 MB base64 音频）保留入库：
+#   它是构建的输入而非中间产物，不入库的话 clone 下来构建会缺歌。
+#   要换歌时重跑 genMusicAssets.mjs 覆盖它即可。
+
+# 音乐源目录（genMusicAssets.mjs 从外部读 MP3，源文件不随仓库走）
+music/
